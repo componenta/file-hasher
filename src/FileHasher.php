@@ -21,7 +21,7 @@ final readonly class FileHasher implements FileHasherInterface
             throw FileNotReadableException::forFile($filename);
         }
 
-        $hash = hash_file($this->algorithm, $filename);
+        $hash = @hash_file($this->algorithm, $filename);
 
         if ($hash === false) {
             throw FileHashFailedException::forFile($filename);

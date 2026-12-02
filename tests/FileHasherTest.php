@@ -4,9 +4,51 @@ declare(strict_types=1);
 
 namespace Componenta\Stdlib\Tests;
 
+use Componenta\Stdlib\FileHashFailedException;
 use Componenta\Stdlib\FileHasher;
 use Componenta\Stdlib\FileNotFoundException;
 use Componenta\Stdlib\FileNotReadableException;
+use ValueError;
+
+final class FileHashFailureStream
+{
+    public mixed $context;
+
+    public static bool $failOnOpen = true;
+
+    public static bool $closed = false;
+
+    private bool $readOnce = false;
+
+    public function url_stat(string $path, int $flags): array
+    {
+        return ['mode' => 0100644, 'size' => 8192];
+    }
+
+    public function stream_open(string $path, string $mode, int $options, ?string &$openedPath): bool
+    {
+        return !self::$failOnOpen;
+    }
+
+    public function stream_read(int $count): string|false
+    {
+        if ($this->readOnce) {
+            return false;
+        }
+        $this->readOnce = true;
+        return str_repeat('a', $count);
+    }
+
+    public function stream_eof(): bool
+    {
+        return false;
+    }
+
+    public function stream_close(): void
+    {
+        self::$closed = true;
+    }
+}
 
 it('hashes files', function (): void {
     $filename = tempnam(sys_get_temp_dir(), 'componenta-file-hasher-');
@@ -33,7 +75,9 @@ it('exposes algorithm and returns changed copies', function (): void {
 it('fails for missing files', function (): void {
     $hasher = new FileHasher();
 
-    $hasher->hashFile(sys_get_temp_dir() . '/missing-componenta-file-hasher.txt');
+    $filename = tempnam(sys_get_temp_dir(), 'componenta-file-hasher-');
+    unlink($filename);
+    $hasher->hashFile($filename);
 })->throws(FileNotFoundException::class);
 
 it('fails for non-file paths', function (): void {
@@ -41,3 +85,70 @@ it('fails for non-file paths', function (): void {
 
     $hasher->hashFile(sys_get_temp_dir());
 })->throws(FileNotReadableException::class);
+
+it('preserves lower-case hex digests for binary and empty content', function (): void {
+    $filename = tempnam(sys_get_temp_dir(), 'componenta-file-hasher-');
+    try {
+        $hasher = new FileHasher();
+        expect($hasher->hashFile($filename))->toBe(hash('sha256', ''));
+
+        $content = str_repeat("binary\0\r\n", 2071);
+        file_put_contents($filename, $content);
+        $sha1 = $hasher->withAlgorithm('SHA1');
+        expect($sha1->hashFile($filename))->toBe(hash('sha1', $content))
+            ->and($hasher->hashFile($filename))->toBe(hash('sha256', $content))
+            ->and($sha1->algorithm)->toBe('SHA1');
+    } finally {
+        unlink($filename);
+    }
+});
+
+it('keeps native invalid-algorithm errors after file validation', function (): void {
+    $filename = tempnam(sys_get_temp_dir(), 'componenta-file-hasher-');
+    try {
+        $hasher = new FileHasher('not-a-hashing-algorithm');
+        expect(fn () => $hasher->hashFile($filename))->toThrow(ValueError::class);
+    } finally {
+        unlink($filename);
+    }
+
+    expect(fn () => $hasher->hashFile($filename))->toThrow(FileNotFoundException::class);
+});
+
+it('reports a file hash failure when a readable stream cannot be opened', function (): void {
+    $scheme = 'componentafilehashopenfailure';
+    FileHashFailureStream::$failOnOpen = true;
+    expect(stream_wrapper_register($scheme, FileHashFailureStream::class))->toBeTrue();
+    $reportedWarnings = [];
+    set_error_handler(static function (int $severity, string $message) use (&$reportedWarnings): bool {
+        if ((error_reporting() & $severity) !== 0) {
+            $reportedWarnings[] = $message;
+        }
+        return true;
+    }, E_WARNING);
+
+    try {
+        expect(fn () => (new FileHasher())->hashFile($scheme . '://fixture'))
+            ->toThrow(FileHashFailedException::class);
+    } finally {
+        restore_error_handler();
+        stream_wrapper_unregister($scheme);
+    }
+
+    expect($reportedWarnings)->toBe([]);
+});
+
+it('closes the stream and reports failure instead of hashing only the readable prefix', function (): void {
+    $scheme = 'componentafilehashreadfailure';
+    FileHashFailureStream::$failOnOpen = false;
+    FileHashFailureStream::$closed = false;
+    expect(stream_wrapper_register($scheme, FileHashFailureStream::class))->toBeTrue();
+
+    try {
+        expect(fn () => (new FileHasher())->hashFile($scheme . '://fixture'))
+            ->toThrow(FileHashFailedException::class);
+        expect(FileHashFailureStream::$closed)->toBeTrue();
+    } finally {
+        stream_wrapper_unregister($scheme);
+    }
+});

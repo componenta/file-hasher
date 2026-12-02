@@ -29,6 +29,8 @@ $hasher->algorithm; // sha256
 
 `withAlgorithm()` returns a new immutable instance.
 
+`hashFile()` returns the lower-case hexadecimal digest of the bytes read by PHP's native streaming hash. The caller coordinates writes when the digest must describe a stable file. Unsupported algorithms raise PHP's `ValueError` during hashing after the path check.
+
 ## Contract
 
 ```php
