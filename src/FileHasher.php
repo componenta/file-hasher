@@ -15,15 +15,21 @@ final readonly class FileHasher implements FileHasherInterface
     #[\Override]
     public function hashFile(string $filename): string
     {
+        self::requireFunctions($filename, 'preg_match', 'strncasecmp', 'file_exists', 'is_file',
+            'is_readable', 'fopen', 'fread', 'feof', 'fclose', 'set_error_handler', 'restore_error_handler',
+            'hash_init', 'hash_update', 'hash_final');
+
         $local = !preg_match('~\A[a-z0-9+.-]+://~i', $filename)
             || strncasecmp($filename, 'file://', 7) === 0;
         if ($local) {
+            self::requireFunctions($filename, 'clearstatcache', 'stat', 'fstat');
             clearstatcache(true);
         }
-        if (!file_exists($filename)) {
+        if (!self::io($filename, static fn () => file_exists($filename))) {
             throw FileNotFoundException::forFile($filename);
         }
-        if (!is_file($filename) || !is_readable($filename)) {
+        if (!self::io($filename, static fn () => is_file($filename))
+            || !self::io($filename, static fn () => is_readable($filename))) {
             throw FileNotReadableException::forFile($filename);
         }
 
@@ -74,6 +80,7 @@ final readonly class FileHasher implements FileHasherInterface
                 if ($failure === null) {
                     throw $cleanup;
                 }
+                throw FileHashFailedException::forFile($filename, $cleanup, $failure);
             }
         }
     }
@@ -81,6 +88,18 @@ final readonly class FileHasher implements FileHasherInterface
     public function withAlgorithm(string $algorithm): self
     {
         return new self($algorithm);
+    }
+
+    private static function requireFunctions(string $filename, string ...$functions): void
+    {
+        foreach ($functions as $function) {
+            if (!function_exists($function)) {
+                throw FileHashFailedException::forFile(
+                    $filename,
+                    new \RuntimeException('Required native hash function is unavailable: ' . $function),
+                );
+            }
+        }
     }
 
     /**
@@ -95,7 +114,7 @@ final readonly class FileHasher implements FileHasherInterface
         }, E_WARNING | E_NOTICE);
         try {
             return $operation();
-        } catch (\ErrorException $error) {
+        } catch (\ErrorException|\ValueError $error) {
             throw FileHashFailedException::forFile($filename, $error);
         } finally {
             restore_error_handler();
