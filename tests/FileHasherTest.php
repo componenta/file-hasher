@@ -18,6 +18,8 @@ final class FileHashFailureStream
 
     public static bool $closed = false;
 
+    public static bool $stall = false;
+
     private bool $readOnce = false;
 
     public function url_stat(string $path, int $flags): array
@@ -33,7 +35,7 @@ final class FileHashFailureStream
     public function stream_read(int $count): string|false
     {
         if ($this->readOnce) {
-            return false;
+            return self::$stall ? '' : false;
         }
         $this->readOnce = true;
         return str_repeat('a', $count);
@@ -152,3 +154,38 @@ it('closes the stream and reports failure instead of hashing only the readable p
         stream_wrapper_unregister($scheme);
     }
 });
+
+
+it('rejects a stalled stream without returning a prefix digest and closes it', function (): void {
+    $scheme = 'componentafilehashstall';
+    FileHashFailureStream::$failOnOpen = false;
+    FileHashFailureStream::$closed = false;
+    FileHashFailureStream::$stall = true;
+    expect(stream_wrapper_register($scheme, FileHashFailureStream::class))->toBeTrue();
+
+    try {
+        expect(fn () => (new FileHasher())->hashFile($scheme . '://fixture'))
+            ->toThrow(FileHashFailedException::class);
+        expect(FileHashFailureStream::$closed)->toBeTrue();
+    } finally {
+        FileHashFailureStream::$stall = false;
+        stream_wrapper_unregister($scheme);
+    }
+});
+
+it('matches the native hash for local files and file URIs at block boundaries', function (int $size): void {
+    $filename = tempnam(sys_get_temp_dir(), 'componenta-file-hasher-');
+    try {
+        $bytes = substr(str_repeat("a\0\xff0", intdiv($size, 4) + 1), 0, $size);
+        file_put_contents($filename, $bytes);
+        foreach (['sha256', 'sha512', 'xxh3'] as $algorithm) {
+            $hasher = new FileHasher($algorithm);
+            expect($hasher->hashFile($filename))->toBe(hash($algorithm, $bytes));
+            if (DIRECTORY_SEPARATOR === '/') {
+                expect($hasher->hashFile('file://' . $filename))->toBe(hash($algorithm, $bytes));
+            }
+        }
+    } finally {
+        unlink($filename);
+    }
+})->with([0, 1, 8191, 8192, 8193, 65535, 65536, 65537, 250000]);

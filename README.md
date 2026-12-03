@@ -29,7 +29,7 @@ $hasher->algorithm; // sha256
 
 `withAlgorithm()` returns a new immutable instance.
 
-`hashFile()` returns the lower-case hexadecimal digest of the bytes read by PHP's native streaming hash. The caller coordinates writes when the digest must describe a stable file. Unsupported algorithms raise PHP's `ValueError` during hashing after the path check.
+`hashFile()` returns the lower-case hexadecimal digest of all bytes read through a single opened stream. Reading proceeds in bounded blocks; a failed read or empty read before EOF raises `FileHashFailedException` rather than returning a prefix digest. The owned stream is closed on success or failure; an earlier failure takes precedence over a close failure. Local paths are checked against the opened regular file's device/inode metadata, where reliable; this is not an authorization boundary. Supported custom wrappers must implement honest read and EOF semantics. The caller coordinates writes when the digest must describe a stable file. Unsupported algorithms raise PHP's `ValueError` during hashing after the path check.
 
 ## Contract
 
