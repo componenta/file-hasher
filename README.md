@@ -56,3 +56,5 @@ All package exceptions are named with a `File*` prefix and implement `FileHasher
 |---|---|
 | `componenta/hasher` | Hashes strings and PSR-7 streams. |
 | `componenta/password` | Hashes passwords with PHP's dedicated password API. |
+
+Native local descriptors are opened close-on-exec on POSIX. Custom wrappers remain responsible for their own underlying descriptors.

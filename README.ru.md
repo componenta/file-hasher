@@ -56,3 +56,5 @@ interface FileHasherInterface
 |---|---|
 | `componenta/hasher` | Хэширует строки и PSR-7 stream. |
 | `componenta/password` | Хэширует пароли через специальный password API PHP. |
+
+На POSIX нативные локальные дескрипторы открываются с close-on-exec; пользовательские обёртки сами отвечают за собственные дескрипторы.

@@ -33,7 +33,8 @@ final readonly class FileHasher implements FileHasherInterface
         if ($local && ($expected === false || ($expected['mode'] & 0170000) !== 0100000)) {
             throw FileHashFailedException::forFile($filename);
         }
-        $mode = $local && DIRECTORY_SEPARATOR === '/' ? 'rbn' : 'rb';
+        // Native local descriptors must not leak into exec'd children.
+        $mode = $local && DIRECTORY_SEPARATOR === '/' ? 'rbne' : 'rb';
         $stream = self::io($filename, static fn () => fopen($filename, $mode));
         if ($stream === false) {
             throw FileHashFailedException::forFile($filename);
