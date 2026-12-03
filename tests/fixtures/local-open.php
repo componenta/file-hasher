@@ -9,6 +9,10 @@ namespace Componenta\Stdlib {
             if (!\rename($GLOBALS['replacement'], $filename)) {
                 throw new \LogicException('Cannot replace the test file.');
             }
+        } elseif ($GLOBALS['scenario'] === 'fifo') {
+            if (!\unlink($filename) || !\posix_mkfifo($filename, 0600)) {
+                throw new \LogicException('Cannot substitute a FIFO.');
+            }
         }
 
         $handle = \fopen($filename, $mode);
@@ -43,7 +47,7 @@ PHP;
 
     function fread($handle, int $length): string|false
     {
-        if ($GLOBALS['scenario'] === 'replace') {
+        if (in_array($GLOBALS['scenario'], ['replace', 'fifo'], true)) {
             throw new \LogicException('The replacement file must not be read.');
         }
         return \fread($handle, $length);
@@ -67,7 +71,7 @@ namespace {
     $GLOBALS['replacement'] = $argv[3];
     $GLOBALS['closed'] = 0;
     $hasher = new FileHasher();
-    if ($GLOBALS['scenario'] === 'replace') {
+    if (in_array($GLOBALS['scenario'], ['replace', 'fifo'], true)) {
         try {
             $hasher->hashFile($path);
             throw new LogicException('A replaced file was accepted.');
