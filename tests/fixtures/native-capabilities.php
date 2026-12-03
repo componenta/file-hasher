@@ -13,7 +13,13 @@ namespace {
     use Componenta\Stdlib\FileHasher;
     use Componenta\Stdlib\FileHashFailedException;
 
-    require dirname(__DIR__, 2) . '/vendor/autoload.php';
+    // The disabled capability may also be used by Composer's autoloader.
+    // Load the exact package classes without depending on that autoloader.
+    $source = dirname(__DIR__, 2) . '/src/';
+    foreach (['FileHasherExceptionInterface', 'FileHasherInterface', 'FileHashFailedException',
+        'FileNotFoundException', 'FileNotReadableException', 'FileHasher'] as $class) {
+        require $source . $class . '.php';
+    }
 
     $path = $argv[1];
     $function = $argv[2];
