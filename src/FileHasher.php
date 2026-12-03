@@ -15,14 +15,23 @@ final readonly class FileHasher implements FileHasherInterface
     #[\Override]
     public function hashFile(string $filename): string
     {
-        self::requireFunctions($filename, 'preg_match', 'strncasecmp', 'file_exists', 'is_file',
-            'is_readable', 'fopen', 'fread', 'feof', 'fclose', 'set_error_handler', 'restore_error_handler',
-            'hash_init', 'hash_update', 'hash_final');
+        // Native function availability cannot change during a PHP process.
+        static $capabilitiesChecked = false;
+        if (!$capabilitiesChecked) {
+            self::requireFunctions($filename, 'preg_match', 'strncasecmp', 'file_exists', 'is_file',
+                'is_readable', 'fopen', 'fread', 'feof', 'fclose', 'set_error_handler', 'restore_error_handler',
+                'hash_init', 'hash_update', 'hash_final');
+            $capabilitiesChecked = true;
+        }
 
         $local = !preg_match('~\A[a-z0-9+.-]+://~i', $filename)
             || strncasecmp($filename, 'file://', 7) === 0;
         if ($local) {
-            self::requireFunctions($filename, 'clearstatcache', 'stat', 'fstat');
+            static $localCapabilitiesChecked = false;
+            if (!$localCapabilitiesChecked) {
+                self::requireFunctions($filename, 'clearstatcache', 'stat', 'fstat');
+                $localCapabilitiesChecked = true;
+            }
             clearstatcache(true);
         }
         if (!self::io($filename, static fn () => file_exists($filename))) {
@@ -54,19 +63,24 @@ final readonly class FileHasher implements FileHasherInterface
                     throw FileHashFailedException::forFile($filename);
                 }
             }
-            while (!self::io($filename, static fn () => feof($stream))) {
-                $bytes = self::io($filename, static fn () => fread($stream, self::READ_BYTES));
-                if ($bytes === false || strlen($bytes) > self::READ_BYTES) {
-                    throw FileHashFailedException::forFile($filename);
-                }
-                if ($bytes === '') {
-                    if (!self::io($filename, static fn () => feof($stream))) {
+            // No user producer or yield is involved. Keep one diagnostic scope
+            // for the synchronous read loop instead of allocating two closures
+            // and changing the native error handler for every block.
+            self::io($filename, static function () use ($filename, $stream, $context): void {
+                while (!feof($stream)) {
+                    $bytes = fread($stream, self::READ_BYTES);
+                    if ($bytes === false || strlen($bytes) > self::READ_BYTES) {
                         throw FileHashFailedException::forFile($filename);
                     }
-                    break;
+                    if ($bytes === '') {
+                        if (!feof($stream)) {
+                            throw FileHashFailedException::forFile($filename);
+                        }
+                        break;
+                    }
+                    hash_update($context, $bytes);
                 }
-                hash_update($context, $bytes);
-            }
+            });
             return hash_final($context);
         } catch (\Throwable $error) {
             $failure = $error;
