@@ -12,12 +12,18 @@ namespace Componenta\Stdlib {
     function stat(string $filename): array|false
     {
         ++$GLOBALS['namedStats'];
-        if ($GLOBALS['scenario'] === 'stat-false') {
+        if ($GLOBALS['scenario'] === 'stat-false'
+            || ($GLOBALS['scenario'] === 'stat-retry-false' && $GLOBALS['namedStats'] === 2)) {
             return false;
         }
         $stat = \stat($filename);
         if ($stat !== false) {
-            if ($GLOBALS['scenario'] === 'stat-directory') {
+            if ($GLOBALS['scenario'] === 'stat-zero'
+                || (in_array($GLOBALS['scenario'], ['stat-transient', 'stat-retry-false', 'stat-retry-directory'], true)
+                    && $GLOBALS['namedStats'] === 1)) {
+                $stat['ino'] = 0;
+            } elseif ($GLOBALS['scenario'] === 'stat-directory'
+                || ($GLOBALS['scenario'] === 'stat-retry-directory' && $GLOBALS['namedStats'] === 2)) {
                 $stat['mode'] = 0040700;
             } elseif ($GLOBALS['scenario'] === 'regular-executable') {
                 $stat['mode'] = 0100601;
@@ -46,11 +52,19 @@ namespace Componenta\Stdlib {
     function fstat($handle): array|false
     {
         ++$GLOBALS['openedStats'];
-        if ($GLOBALS['scenario'] === 'fstat-false') {
+        if ($GLOBALS['scenario'] === 'fstat-false'
+            || ($GLOBALS['scenario'] === 'fstat-retry-false' && $GLOBALS['openedStats'] === 2)) {
             return false;
         }
         $stat = \fstat($handle);
         if ($stat !== false) {
+            if ($GLOBALS['scenario'] === 'fstat-zero'
+                || (in_array($GLOBALS['scenario'], ['fstat-transient', 'fstat-retry-false', 'fstat-retry-directory'], true)
+                    && $GLOBALS['openedStats'] === 1)) {
+                $stat['ino'] = 0;
+            } elseif ($GLOBALS['scenario'] === 'fstat-retry-directory' && $GLOBALS['openedStats'] === 2) {
+                $stat['mode'] = 0040700;
+            }
             switch ($GLOBALS['scenario']) {
                 case 'fstat-directory':
                     $stat['mode'] = 0040700;
@@ -155,12 +169,13 @@ namespace {
             }
             checkHashContract($GLOBALS['namedStats'] === 0 && $GLOBALS['openedStats'] === 0, 'Nonlocal wrapper used native metadata.');
             checkHashContract($GLOBALS['modes'] === ['rb', 'rb'], 'Wrong wrapper open mode.');
-        } elseif (in_array($scenario, ['ordinary', 'regular-executable', 'file-uri'], true)) {
+        } elseif (in_array($scenario, ['ordinary', 'regular-executable', 'file-uri', 'stat-transient', 'fstat-transient'], true)) {
             $filename = $scenario === 'file-uri' ? 'FILE://' . $path : $path;
             $expected = hash('sha256', 'original');
             checkHashContract($hasher->hashFile($filename) === $expected, 'Wrong first digest.');
             checkHashContract((new FileHasher())->hashFile($filename) === $expected, 'Wrong second digest.');
-            checkHashContract($GLOBALS['namedStats'] === 2 && $GLOBALS['openedStats'] === 2, 'Local metadata not verified.');
+            checkHashContract($GLOBALS['namedStats'] === ($scenario === 'stat-transient' ? 3 : 2)
+                && $GLOBALS['openedStats'] === ($scenario === 'fstat-transient' ? 3 : 2), 'Local metadata not verified.');
             $mode = DIRECTORY_SEPARATOR === '/' ? 'rbne' : 'rb';
             checkHashContract($GLOBALS['modes'] === [$mode, $mode], 'Wrong local open mode.');
             checkHashContract($GLOBALS['closes'] === 2, 'Owned descriptors not closed.');
@@ -179,7 +194,7 @@ namespace {
             }
             checkHashContract($failure !== null, 'Expected a classified native hash failure: ' . $scenario);
             checkHashContract($failure->getCode() === 0 && $failure->hashFailure === null, 'Wrong standalone exception metadata.');
-            $beforeOpen = in_array($scenario, ['stat-false', 'stat-directory'], true);
+            $beforeOpen = in_array($scenario, ['stat-false', 'stat-directory', 'stat-zero', 'stat-retry-false', 'stat-retry-directory'], true);
             $openFailure = in_array($scenario, ['open-false', 'open-warning', 'open-value-error'], true);
             checkHashContract($GLOBALS['opens'] === ($beforeOpen ? 0 : 1), 'Wrong open count.');
             checkHashContract($GLOBALS['closes'] === ($beforeOpen || $openFailure ? 0 : 1), 'Wrong descriptor cleanup count.');

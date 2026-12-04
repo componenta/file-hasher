@@ -47,8 +47,19 @@ final readonly class FileHasher implements FileHasherInterface
         // Validate the algorithm before opening the stream, as hash_file does.
         $context = hash_init($this->algorithm);
         $expected = $local ? self::io($filename, static fn () => stat($filename)) : null;
-        if ($local && ($expected === false || ($expected['mode'] & 0170000) !== 0100000)) {
-            throw FileHashFailedException::forFile($filename);
+        if ($local) {
+            if ($expected === false || ($expected['mode'] & 0170000) !== 0100000) {
+                throw FileHashFailedException::forFile($filename);
+            }
+            if ($expected['ino'] === 0) {
+                // A zero identifier is not proof of identity. Retry the
+                // named metadata once with fresh native path resolution.
+                clearstatcache(true);
+                $expected = self::io($filename, static fn () => stat($filename));
+                if ($expected === false || $expected['ino'] === 0 || ($expected['mode'] & 0170000) !== 0100000) {
+                    throw FileHashFailedException::forFile($filename);
+                }
+            }
         }
         // Native local descriptors must not leak into exec'd children.
         $mode = $local && DIRECTORY_SEPARATOR === '/' ? 'rbne' : 'rb';
@@ -60,8 +71,16 @@ final readonly class FileHasher implements FileHasherInterface
         try {
             if ($local) {
                 $opened = self::io($filename, static fn () => fstat($stream));
-                if ($opened === false || ($opened['mode'] & 0170000) !== 0100000
-                    || $opened['dev'] !== $expected['dev'] || $opened['ino'] !== $expected['ino']) {
+                if ($opened === false || ($opened['mode'] & 0170000) !== 0100000) {
+                    throw FileHashFailedException::forFile($filename);
+                }
+                if ($opened['ino'] === 0) {
+                    $opened = self::io($filename, static fn () => fstat($stream));
+                    if ($opened === false || $opened['ino'] === 0 || ($opened['mode'] & 0170000) !== 0100000) {
+                        throw FileHashFailedException::forFile($filename);
+                    }
+                }
+                if ($opened['dev'] !== $expected['dev'] || $opened['ino'] !== $expected['ino']) {
                     throw FileHashFailedException::forFile($filename);
                 }
             }

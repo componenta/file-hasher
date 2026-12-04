@@ -48,4 +48,6 @@ it('checks native hash return values, diagnostics, mode selection and cached cap
     'stat-false', 'stat-directory', 'open-false', 'open-warning', 'open-value-error',
     'fstat-false', 'fstat-directory', 'fstat-device', 'fstat-inode', 'read-warning',
     'close-false', 'ordinary', 'regular-executable', 'file-uri', 'wrapper',
+    'stat-zero', 'stat-transient', 'stat-retry-false', 'stat-retry-directory',
+    'fstat-zero', 'fstat-transient', 'fstat-retry-false', 'fstat-retry-directory',
 ]);
