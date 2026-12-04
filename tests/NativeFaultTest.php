@@ -9,6 +9,9 @@ function runHashFaultFixture(string $name, string $scenario, ?string $disabled =
     try {
         file_put_contents($path, 'original');
         $command = [PHP_BINARY];
+        if (getenv('COMPONENTA_FILE_HASHER_COVERAGE_DIR') !== false) {
+            $command = [...$command, '-d', 'auto_prepend_file=' . __DIR__ . '/Support/CollectCoverage.php'];
+        }
         if ($disabled !== null) {
             $command = [...$command, '-d', 'disable_functions=' . $disabled];
         }

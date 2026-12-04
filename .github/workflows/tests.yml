@@ -24,10 +24,19 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          coverage: none
+          coverage: ${{ matrix.os == 'ubuntu-latest' && matrix.php == '8.5' && 'xdebug' || 'none' }}
           tools: composer:v2
       - run: composer validate --strict
       - run: find src tests -name '*.php' -print0 | xargs -0 -n1 php -l
         shell: bash
       - run: composer install --no-interaction --prefer-dist
       - run: php vendor/bin/pest --configuration phpunit.xml.dist --fail-on-empty-test-suite tests
+      - name: Measure parent and child line coverage
+        if: matrix.os == 'ubuntu-latest' && matrix.php == '8.5'
+        run: composer coverage:processes
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.os == 'ubuntu-latest' && matrix.php == '8.5'
+        with:
+          name: process-coverage
+          path: .coverage/
+          include-hidden-files: true

@@ -26,5 +26,8 @@
       "pestphp/pest-plugin": true
     }
   },
-  "minimum-stability": "stable"
+  "minimum-stability": "stable",
+  "scripts": {
+    "coverage:processes": "python3 tools/process-coverage.py"
+  }
 }
