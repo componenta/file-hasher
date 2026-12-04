@@ -8,6 +8,7 @@
   },
   "require-dev": {
     "pestphp/pest": "^4.0",
+    "phpstan/phpstan": "^2.1",
     "phpunit/phpunit": "^12.0"
   },
   "autoload": {
@@ -29,6 +30,7 @@
   "minimum-stability": "stable",
   "scripts": {
     "coverage:processes": "python3 tools/process-coverage.py",
-    "mutation": "python3 tools/mutation-audit.py"
+    "mutation": "python3 tools/mutation-audit.py",
+    "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress"
   }
 }

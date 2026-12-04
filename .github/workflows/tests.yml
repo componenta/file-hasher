@@ -31,6 +31,9 @@ jobs:
         shell: bash
       - run: composer install --no-interaction --prefer-dist
       - run: php vendor/bin/pest --configuration phpunit.xml.dist --fail-on-empty-test-suite tests
+      - name: Static analysis at maximum level
+        if: matrix.os == 'ubuntu-latest' && matrix.php == '8.5'
+        run: composer analyse
       - name: Measure parent and child line coverage
         if: matrix.os == 'ubuntu-latest' && matrix.php == '8.5'
         run: composer coverage:processes
