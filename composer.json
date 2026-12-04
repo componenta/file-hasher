@@ -28,6 +28,7 @@
   },
   "minimum-stability": "stable",
   "scripts": {
-    "coverage:processes": "python3 tools/process-coverage.py"
+    "coverage:processes": "python3 tools/process-coverage.py",
+    "mutation": "python3 tools/mutation-audit.py"
   }
 }

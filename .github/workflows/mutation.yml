@@ -1,0 +1,57 @@
+name: Physical mutation audit
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: xdebug
+      # Install the mutation generator only in this isolated job. Its development
+      - run: composer config allow-plugins.infection/extension-installer true
+      - run: composer require --dev 'infection/infection:^0.35.14' --no-update --no-interaction
+      - run: composer install --no-interaction --prefer-dist
+      - run: composer mutation
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: physical-mutations
+          path: .mutation/
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mutation-dependencies
+          path: |
+            composer.json
+            composer.lock
+  windows-recheck:
+    needs: mutation
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+      - uses: actions/download-artifact@v4
+        with:
+          name: mutation-dependencies
+      - run: composer install --no-interaction --prefer-dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: physical-mutations
+          path: .mutation/
+      - run: python tools/mutation-audit.py --recheck
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: physical-mutations-cross-platform
+          path: .mutation/combined.json
