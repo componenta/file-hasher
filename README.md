@@ -62,3 +62,5 @@ Native local descriptors are opened close-on-exec on POSIX. Custom wrappers rema
 ## Benchmarks
 
 Run `php benchmarks/hash.php` after installing the development dependencies. The script compares checked streaming hashing against native `hash_file()` using identical bytes and algorithms, verifies every digest, alternates measurement order and reports median microseconds across seven rounds. Pass the path to another checkout as the first argument to measure that version under the same PHP configuration. Native `hash_file()` is a performance reference, not a substitute for the checked read/EOF contract.
+
+Each operation invalidates PHP's stat cache before validating its path, including the metadata cached from custom stream wrappers. Native local paths also clear the realpath cache. This does not invalidate a custom wrapper's own caches or eliminate concurrent changes.

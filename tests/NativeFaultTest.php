@@ -35,7 +35,7 @@ it('fails before opening a file or changing its error handler when a native func
         $this->markTestSkipped('Subprocess support is required.');
     }
     runHashFaultFixture('native-capabilities', $function, $function);
-})->with(['file_exists', 'fopen', 'fread', 'feof', 'fclose', 'fstat', 'stat', 'hash_init',
+})->with(['file_exists', 'fopen', 'fread', 'feof', 'fclose', 'fstat', 'stat', 'clearstatcache', 'hash_init',
     'hash_update', 'hash_final', 'set_error_handler', 'restore_error_handler']);
 
 it('reports close failures and retains the original read error when cleanup fails as well', function (string $scenario): void {

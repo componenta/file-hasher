@@ -189,3 +189,66 @@ it('matches the native hash for local files and file URIs at block boundaries', 
         unlink($filename);
     }
 })->with([0, 1, 8191, 8192, 8193, 65535, 65536, 65537, 250000]);
+
+
+final class MutableHashMetadataStream
+{
+    public mixed $context;
+    public static ?int $mode = 0100644;
+    public static int $opens = 0;
+    public static string $bytes = 'first';
+    private int $offset = 0;
+
+    public function url_stat(string $path, int $flags): array|false
+    {
+        return self::$mode === null ? false : ['mode' => self::$mode, 'size' => strlen(self::$bytes)];
+    }
+
+    public function stream_open(string $path, string $mode, int $options, ?string &$openedPath): bool
+    {
+        ++self::$opens;
+        return true;
+    }
+
+    public function stream_read(int $count): string
+    {
+        $chunk = substr(self::$bytes, $this->offset, $count);
+        $this->offset += strlen($chunk);
+        return $chunk;
+    }
+
+    public function stream_eof(): bool
+    {
+        return $this->offset >= strlen(self::$bytes);
+    }
+}
+
+it('revalidates cached wrapper metadata before each hash without opening missing or non-file objects', function (): void {
+    $scheme = 'componentahashmutable';
+    MutableHashMetadataStream::$mode = 0100644;
+    MutableHashMetadataStream::$bytes = 'first';
+    MutableHashMetadataStream::$opens = 0;
+    expect(stream_wrapper_register($scheme, MutableHashMetadataStream::class))->toBeTrue();
+    $path = $scheme . '://object';
+    try {
+        $hasher = new FileHasher();
+        expect($hasher->hashFile($path))->toBe(hash('sha256', 'first'));
+        expect(MutableHashMetadataStream::$opens)->toBe(1);
+
+        // No external stat-cache invalidation between the operations.
+        MutableHashMetadataStream::$mode = 0040755;
+        expect(fn () => $hasher->hashFile($path))->toThrow(FileNotReadableException::class);
+        expect(MutableHashMetadataStream::$opens)->toBe(1);
+        MutableHashMetadataStream::$mode = null;
+        expect(fn () => $hasher->hashFile($path))->toThrow(FileNotFoundException::class);
+        expect(MutableHashMetadataStream::$opens)->toBe(1);
+
+        MutableHashMetadataStream::$mode = 0100644;
+        MutableHashMetadataStream::$bytes = 'second';
+        expect($hasher->hashFile($path))->toBe(hash('sha256', 'second'));
+        expect(MutableHashMetadataStream::$opens)->toBe(2);
+    } finally {
+        clearstatcache();
+        stream_wrapper_unregister($scheme);
+    }
+});

@@ -19,7 +19,7 @@ final readonly class FileHasher implements FileHasherInterface
         static $capabilitiesChecked = false;
         if (!$capabilitiesChecked) {
             self::requireFunctions($filename, 'preg_match', 'strncasecmp', 'file_exists', 'is_file',
-                'is_readable', 'fopen', 'fread', 'feof', 'fclose', 'set_error_handler', 'restore_error_handler',
+                'is_readable', 'clearstatcache', 'fopen', 'fread', 'feof', 'fclose', 'set_error_handler', 'restore_error_handler',
                 'hash_init', 'hash_update', 'hash_final');
             $capabilitiesChecked = true;
         }
@@ -29,11 +29,13 @@ final readonly class FileHasher implements FileHasherInterface
         if ($local) {
             static $localCapabilitiesChecked = false;
             if (!$localCapabilitiesChecked) {
-                self::requireFunctions($filename, 'clearstatcache', 'stat', 'fstat');
+                self::requireFunctions($filename, 'stat', 'fstat');
                 $localCapabilitiesChecked = true;
             }
-            clearstatcache(true);
         }
+        // PHP caches url_stat() results as well as native stat results.
+        // Revalidate the named object on each call, including custom wrappers.
+        clearstatcache($local);
         if (!self::io($filename, static fn () => file_exists($filename))) {
             throw FileNotFoundException::forFile($filename);
         }
