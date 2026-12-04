@@ -1,0 +1,211 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Componenta\Stdlib {
+    function function_exists(string $function): bool
+    {
+        $GLOBALS['capabilities'][$function] = ($GLOBALS['capabilities'][$function] ?? 0) + 1;
+        return \function_exists($function);
+    }
+
+    function stat(string $filename): array|false
+    {
+        ++$GLOBALS['namedStats'];
+        if ($GLOBALS['scenario'] === 'stat-false') {
+            return false;
+        }
+        $stat = \stat($filename);
+        if ($stat !== false) {
+            if ($GLOBALS['scenario'] === 'stat-directory') {
+                $stat['mode'] = 0040700;
+            } elseif ($GLOBALS['scenario'] === 'regular-executable') {
+                $stat['mode'] = 0100601;
+            }
+        }
+        return $stat;
+    }
+
+    function fopen(string $filename, string $mode): mixed
+    {
+        ++$GLOBALS['opens'];
+        $GLOBALS['modes'][] = $mode;
+        if ($GLOBALS['scenario'] === 'open-false') {
+            return false;
+        }
+        if ($GLOBALS['scenario'] === 'open-warning') {
+            // An actual native warning, not a user-level E_USER_WARNING.
+            return \fopen($filename . '.missing', 'rb');
+        }
+        if ($GLOBALS['scenario'] === 'open-value-error') {
+            throw $GLOBALS['valueError'];
+        }
+        return \fopen($filename, $mode);
+    }
+
+    function fstat($handle): array|false
+    {
+        ++$GLOBALS['openedStats'];
+        if ($GLOBALS['scenario'] === 'fstat-false') {
+            return false;
+        }
+        $stat = \fstat($handle);
+        if ($stat !== false) {
+            switch ($GLOBALS['scenario']) {
+                case 'fstat-directory':
+                    $stat['mode'] = 0040700;
+                    break;
+                case 'fstat-device':
+                    $stat['dev'] ^= 1;
+                    break;
+                case 'fstat-inode':
+                    $stat['ino'] ^= 1;
+                    break;
+                case 'regular-executable':
+                    $stat['mode'] = 0100601;
+                    break;
+            }
+        }
+        return $stat;
+    }
+
+    function fread($handle, int $length): string|false
+    {
+        ++$GLOBALS['reads'];
+        $GLOBALS['requests'][] = $length;
+        if ($GLOBALS['scenario'] === 'read-warning') {
+            // Use a real native operation that emits E_WARNING.
+            \fopen($GLOBALS['path'] . '.missing', 'rb');
+            return false;
+        }
+        return \fread($handle, $length);
+    }
+
+    function fclose($handle): bool
+    {
+        ++$GLOBALS['closes'];
+        $result = \fclose($handle);
+        return $GLOBALS['scenario'] === 'close-false' ? false : $result;
+    }
+}
+
+namespace {
+    use Componenta\Stdlib\FileHasher;
+    use Componenta\Stdlib\FileHashFailedException;
+
+    require dirname(__DIR__, 2) . '/vendor/autoload.php';
+
+    function checkHashContract(bool $ok, string $message): void
+    {
+        if (!$ok) {
+            throw new LogicException($message);
+        }
+    }
+
+    final class HashModeFixture
+    {
+        public mixed $context;
+        private int $position = 0;
+
+        public function url_stat(string $path, int $flags): array
+        {
+            return ['mode' => 0100644, 'size' => 8];
+        }
+
+        public function stream_open(string $path, string $mode, int $options, ?string &$openedPath): bool
+        {
+            checkHashContract($mode === 'rb', 'Wrapper received native-only open flags.');
+            return true;
+        }
+
+        public function stream_read(int $count): string
+        {
+            $bytes = substr('original', $this->position, $count);
+            $this->position += strlen($bytes);
+            return $bytes;
+        }
+
+        public function stream_eof(): bool
+        {
+            return $this->position === 8;
+        }
+    }
+
+    $path = $GLOBALS['path'] = $argv[1];
+    $scenario = $GLOBALS['scenario'] = $argv[2];
+    $GLOBALS['capabilities'] = [];
+    $GLOBALS['namedStats'] = $GLOBALS['openedStats'] = $GLOBALS['opens'] = $GLOBALS['reads'] = $GLOBALS['closes'] = 0;
+    $GLOBALS['modes'] = $GLOBALS['requests'] = [];
+    $GLOBALS['valueError'] = new ValueError('injected native argument failure');
+    $warnings = [];
+    $handler = static function (int $severity, string $message) use (&$warnings): bool {
+        $warnings[] = [$severity, $message];
+        return true;
+    };
+    set_error_handler($handler);
+    $scheme = 'ahashcontract';
+    $registered = false;
+    try {
+        $hasher = new FileHasher();
+        if ($scenario === 'wrapper') {
+            $registered = stream_wrapper_register($scheme, HashModeFixture::class);
+            checkHashContract($registered, 'Cannot register wrapper fixture.');
+            foreach ([$scheme, strtoupper($scheme)] as $spelling) {
+                checkHashContract($hasher->hashFile($spelling . '://object') === hash('sha256', 'original'), 'Wrapper digest differs.');
+            }
+            checkHashContract($GLOBALS['namedStats'] === 0 && $GLOBALS['openedStats'] === 0, 'Nonlocal wrapper used native metadata.');
+            checkHashContract($GLOBALS['modes'] === ['rb', 'rb'], 'Wrong wrapper open mode.');
+        } elseif (in_array($scenario, ['ordinary', 'regular-executable', 'file-uri'], true)) {
+            $filename = $scenario === 'file-uri' ? 'FILE://' . $path : $path;
+            $expected = hash('sha256', 'original');
+            checkHashContract($hasher->hashFile($filename) === $expected, 'Wrong first digest.');
+            checkHashContract((new FileHasher())->hashFile($filename) === $expected, 'Wrong second digest.');
+            checkHashContract($GLOBALS['namedStats'] === 2 && $GLOBALS['openedStats'] === 2, 'Local metadata not verified.');
+            $mode = DIRECTORY_SEPARATOR === '/' ? 'rbne' : 'rb';
+            checkHashContract($GLOBALS['modes'] === [$mode, $mode], 'Wrong local open mode.');
+            checkHashContract($GLOBALS['closes'] === 2, 'Owned descriptors not closed.');
+            foreach ($GLOBALS['capabilities'] as $name => $count) {
+                checkHashContract($count === 1, 'Capability validation not cached: ' . $name);
+            }
+            checkHashContract(($GLOBALS['capabilities']['fstat'] ?? 0) === 1, 'Local capability not checked.');
+            checkHashContract(($GLOBALS['capabilities']['fread'] ?? 0) === 1, 'Read capability not checked.');
+            checkHashContract($GLOBALS['requests'] !== [] && array_unique($GLOBALS['requests']) === [65536], 'Wrong read request size.');
+        } else {
+            $failure = null;
+            try {
+                $hasher->hashFile($path);
+            } catch (FileHashFailedException $error) {
+                $failure = $error;
+            }
+            checkHashContract($failure !== null, 'Expected a classified native hash failure: ' . $scenario);
+            checkHashContract($failure->getCode() === 0 && $failure->hashFailure === null, 'Wrong standalone exception metadata.');
+            $beforeOpen = in_array($scenario, ['stat-false', 'stat-directory'], true);
+            $openFailure = in_array($scenario, ['open-false', 'open-warning', 'open-value-error'], true);
+            checkHashContract($GLOBALS['opens'] === ($beforeOpen ? 0 : 1), 'Wrong open count.');
+            checkHashContract($GLOBALS['closes'] === ($beforeOpen || $openFailure ? 0 : 1), 'Wrong descriptor cleanup count.');
+            checkHashContract(($GLOBALS['reads'] > 0) === in_array($scenario, ['close-false', 'read-warning'], true), 'Read occurred at wrong stage.');
+            if (in_array($scenario, ['open-warning', 'read-warning'], true)) {
+                $cause = $failure->getPrevious();
+                checkHashContract($cause instanceof ErrorException && $cause->getCode() === 0
+                    && $cause->getSeverity() === E_WARNING
+                    && $cause->getFile() === __FILE__ && $cause->getLine() > 0
+                    && str_contains($cause->getMessage(), '.missing'), 'Native diagnostic was lost.');
+            } elseif ($scenario === 'open-value-error') {
+                checkHashContract($failure->getPrevious() === $GLOBALS['valueError'], 'ValueError cause was lost.');
+            } else {
+                checkHashContract($failure->getPrevious() === null, 'Unexpected cause for a plain native false return.');
+            }
+        }
+
+        checkHashContract($warnings === [], 'Native warning leaked into the caller.');
+        $installed = set_error_handler(static fn (): bool => false);
+        restore_error_handler();
+        checkHashContract($installed === $handler, 'Caller diagnostic handler not restored.');
+    } finally {
+        restore_error_handler();
+        if ($registered) {
+            stream_wrapper_unregister($scheme);
+        }
+    }
+    echo "Native hash return contracts verified.\n";
+}

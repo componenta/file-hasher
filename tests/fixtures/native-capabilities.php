@@ -36,7 +36,7 @@ namespace {
             throw new LogicException('The disabled function was accepted.');
         } catch (FileHashFailedException $error) {
             if (!$error->getPrevious() instanceof RuntimeException
-                || !str_contains($error->getPrevious()->getMessage(), $function)) {
+                || $error->getPrevious()->getMessage() !== 'Required native hash function is unavailable: ' . $function) {
                 throw new LogicException('Missing native capability was not identified.', previous: $error);
             }
         }
