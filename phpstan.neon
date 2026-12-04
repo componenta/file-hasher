@@ -1,0 +1,5 @@
+parameters:
+    # Native file metadata may change independently of the PHP process.
+    # A repeated stat() after clearing the cache can fail even if the first
+    # succeeded. Retain all return-value checks and maximum-level analysis.
+    rememberPossiblyImpureFunctionValues: false
