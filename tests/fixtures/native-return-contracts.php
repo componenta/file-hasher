@@ -18,7 +18,7 @@ namespace Componenta\Stdlib {
         }
         $stat = \stat($filename);
         if ($stat !== false) {
-            if ($GLOBALS['scenario'] === 'stat-zero'
+            if (in_array($GLOBALS['scenario'], ['stat-zero', 'metadata-zero'], true)
                 || (in_array($GLOBALS['scenario'], ['stat-transient', 'stat-retry-false', 'stat-retry-directory'], true)
                     && $GLOBALS['namedStats'] === 1)) {
                 $stat['ino'] = 0;
@@ -58,7 +58,7 @@ namespace Componenta\Stdlib {
         }
         $stat = \fstat($handle);
         if ($stat !== false) {
-            if ($GLOBALS['scenario'] === 'fstat-zero'
+            if (in_array($GLOBALS['scenario'], ['fstat-zero', 'metadata-zero'], true)
                 || (in_array($GLOBALS['scenario'], ['fstat-transient', 'fstat-retry-false', 'fstat-retry-directory'], true)
                     && $GLOBALS['openedStats'] === 1)) {
                 $stat['ino'] = 0;
@@ -169,13 +169,26 @@ namespace {
             }
             checkHashContract($GLOBALS['namedStats'] === 0 && $GLOBALS['openedStats'] === 0, 'Nonlocal wrapper used native metadata.');
             checkHashContract($GLOBALS['modes'] === ['rb', 'rb'], 'Wrong wrapper open mode.');
-        } elseif (in_array($scenario, ['ordinary', 'regular-executable', 'file-uri', 'stat-transient', 'fstat-transient'], true)) {
+        } elseif (in_array($scenario, [
+            'ordinary', 'regular-executable', 'file-uri',
+            'stat-transient', 'fstat-transient', 'stat-zero', 'fstat-zero', 'metadata-zero',
+        ], true)) {
             $filename = $scenario === 'file-uri' ? 'FILE://' . $path : $path;
             $expected = hash('sha256', 'original');
             checkHashContract($hasher->hashFile($filename) === $expected, 'Wrong first digest.');
             checkHashContract((new FileHasher())->hashFile($filename) === $expected, 'Wrong second digest.');
-            checkHashContract($GLOBALS['namedStats'] === ($scenario === 'stat-transient' ? 3 : 2)
-                && $GLOBALS['openedStats'] === ($scenario === 'fstat-transient' ? 3 : 2), 'Local metadata not verified.');
+            $namedStats = match ($scenario) {
+                'stat-zero', 'metadata-zero' => 4,
+                'stat-transient' => 3,
+                default => 2,
+            };
+            $openedStats = match ($scenario) {
+                'fstat-zero', 'metadata-zero' => 4,
+                'fstat-transient' => 3,
+                default => 2,
+            };
+            checkHashContract($GLOBALS['namedStats'] === $namedStats
+                && $GLOBALS['openedStats'] === $openedStats, 'Local metadata not verified.');
             $mode = DIRECTORY_SEPARATOR === '/' ? 'rbne' : 'rb';
             checkHashContract($GLOBALS['modes'] === [$mode, $mode], 'Wrong local open mode.');
             checkHashContract($GLOBALS['closes'] === 2, 'Owned descriptors not closed.');
@@ -193,8 +206,8 @@ namespace {
                 $failure = $error;
             }
             checkHashContract($failure !== null, 'Expected a classified native hash failure: ' . $scenario);
-            checkHashContract($failure->getCode() === 0 && $failure->hashFailure === null, 'Wrong standalone exception metadata.');
-            $beforeOpen = in_array($scenario, ['stat-false', 'stat-directory', 'stat-zero', 'stat-retry-false', 'stat-retry-directory'], true);
+            checkHashContract($failure->getCode() === 0, 'Wrong standalone exception metadata.');
+            $beforeOpen = in_array($scenario, ['stat-false', 'stat-directory', 'stat-retry-false', 'stat-retry-directory'], true);
             $openFailure = in_array($scenario, ['open-false', 'open-warning', 'open-value-error'], true);
             checkHashContract($GLOBALS['opens'] === ($beforeOpen ? 0 : 1), 'Wrong open count.');
             checkHashContract($GLOBALS['closes'] === ($beforeOpen || $openFailure ? 0 : 1), 'Wrong descriptor cleanup count.');

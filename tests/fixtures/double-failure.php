@@ -22,6 +22,7 @@ namespace Componenta\Stdlib {
 namespace {
     use Componenta\Stdlib\FileHasher;
     use Componenta\Stdlib\FileHashFailedException;
+    use Componenta\Stdlib\Internal\FileHashCleanupException;
 
     require dirname(__DIR__, 2) . '/vendor/autoload.php';
 
@@ -37,13 +38,15 @@ namespace {
             throw new LogicException('A close fault was ignored.');
         } catch (FileHashFailedException $error) {
             if ($GLOBALS['readFails']) {
-                if (!$error->hashFailure instanceof FileHashFailedException
-                    || $error->hashFailure->getPrevious() !== $GLOBALS['readFailure']
-                    || !$error->getPrevious() instanceof FileHashFailedException
-                    || $error->getPrevious()->getPrevious() !== $GLOBALS['closeFailure']) {
+                $diagnostic = $error->getPrevious();
+                if (!$diagnostic instanceof FileHashCleanupException
+                    || !$diagnostic->hashFailure instanceof FileHashFailedException
+                    || $diagnostic->hashFailure->getPrevious() !== $GLOBALS['readFailure']
+                    || !$diagnostic->getPrevious() instanceof FileHashFailedException
+                    || $diagnostic->getPrevious()->getPrevious() !== $GLOBALS['closeFailure']) {
                     throw new LogicException('The combined failures lost their original causes.', previous: $error);
                 }
-            } elseif ($error->hashFailure !== null || $error->getPrevious() !== $GLOBALS['closeFailure']) {
+            } elseif ($error->getPrevious() !== $GLOBALS['closeFailure']) {
                 throw new LogicException('A standalone close failure lost its cause.', previous: $error);
             }
         }

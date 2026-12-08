@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Componenta\Stdlib;
 
+use Componenta\Stdlib\Internal\FileHashCleanupException;
+use Throwable;
+
 final readonly class FileHasher implements FileHasherInterface
 {
     private const int READ_BYTES = 65536;
@@ -52,11 +55,11 @@ final readonly class FileHasher implements FileHasherInterface
                 throw FileHashFailedException::forFile($filename);
             }
             if ($expected['ino'] === 0) {
-                // A zero identifier is not proof of identity. Retry the
-                // named metadata once with fresh native path resolution.
+                // Some filesystems provide identity only after a fresh stat.
+                // The opened object must still be regular when identity is unavailable.
                 clearstatcache(true);
                 $expected = self::io($filename, static fn () => stat($filename));
-                if ($expected === false || $expected['ino'] === 0 || ($expected['mode'] & 0170000) !== 0100000) {
+                if ($expected === false || ($expected['mode'] & 0170000) !== 0100000) {
                     throw FileHashFailedException::forFile($filename);
                 }
             }
@@ -76,11 +79,12 @@ final readonly class FileHasher implements FileHasherInterface
                 }
                 if ($opened['ino'] === 0) {
                     $opened = self::io($filename, static fn () => fstat($stream));
-                    if ($opened === false || $opened['ino'] === 0 || ($opened['mode'] & 0170000) !== 0100000) {
+                    if ($opened === false || ($opened['mode'] & 0170000) !== 0100000) {
                         throw FileHashFailedException::forFile($filename);
                     }
                 }
-                if ($opened['dev'] !== $expected['dev'] || $opened['ino'] !== $expected['ino']) {
+                if ($opened['ino'] !== 0 && $expected['ino'] !== 0
+                    && ($opened['dev'] !== $expected['dev'] || $opened['ino'] !== $expected['ino'])) {
                     throw FileHashFailedException::forFile($filename);
                 }
             }
@@ -103,7 +107,7 @@ final readonly class FileHasher implements FileHasherInterface
                 }
             });
             return hash_final($context);
-        } catch (\Throwable $error) {
+        } catch (Throwable $error) {
             $failure = $error;
             throw $error;
         } finally {
@@ -111,11 +115,11 @@ final readonly class FileHasher implements FileHasherInterface
                 if (!self::io($filename, static fn () => fclose($stream))) {
                     throw FileHashFailedException::forFile($filename);
                 }
-            } catch (\Throwable $cleanup) {
+            } catch (Throwable $cleanup) {
                 if ($failure === null) {
                     throw $cleanup;
                 }
-                throw FileHashFailedException::forFile($filename, $cleanup, $failure);
+                throw self::failureWithCause($filename, new FileHashCleanupException($failure, $cleanup));
             }
         }
     }
@@ -129,12 +133,17 @@ final readonly class FileHasher implements FileHasherInterface
     {
         foreach ($functions as $function) {
             if (!function_exists($function)) {
-                throw FileHashFailedException::forFile(
+                throw self::failureWithCause(
                     $filename,
                     new \RuntimeException('Required native hash function is unavailable: ' . $function),
                 );
             }
         }
+    }
+
+    private static function failureWithCause(string $filename, Throwable $cause): FileHashFailedException
+    {
+        return new FileHashFailedException(sprintf('File "%s" could not be hashed.', $filename), previous: $cause);
     }
 
     /**
@@ -150,7 +159,7 @@ final readonly class FileHasher implements FileHasherInterface
         try {
             return $operation();
         } catch (\ErrorException|\ValueError $error) {
-            throw FileHashFailedException::forFile($filename, $error);
+            throw self::failureWithCause($filename, $error);
         } finally {
             restore_error_handler();
         }
