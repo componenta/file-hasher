@@ -92,19 +92,19 @@ final readonly class FileHasher implements FileHasherInterface
             // for the synchronous read loop instead of allocating two closures
             // and changing the native error handler for every block.
             self::io($filename, static function () use ($filename, $stream, $context): void {
-                while (!feof($stream)) {
-                    $bytes = fread($stream, self::READ_BYTES);
-                    if ($bytes === false || strlen($bytes) > self::READ_BYTES) {
-                        throw FileHashFailedException::forFile($filename);
-                    }
-                    if ($bytes === '') {
-                        if (!feof($stream)) {
+                StreamHashOperations::update(
+                    $context,
+                    self::READ_BYTES,
+                    static function (int $length) use ($filename, $stream): string {
+                        $bytes = fread($stream, $length);
+                        if ($bytes === false) {
                             throw FileHashFailedException::forFile($filename);
                         }
-                        break;
-                    }
-                    hash_update($context, $bytes);
-                }
+                        return $bytes;
+                    },
+                    static fn (): bool => feof($stream),
+                    static fn (string $message): FileHashFailedException => FileHashFailedException::forFile($filename),
+                );
             });
             return hash_final($context);
         } catch (Throwable $error) {
