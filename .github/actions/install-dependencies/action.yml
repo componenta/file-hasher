@@ -1,0 +1,34 @@
+name: Install File Hasher dependencies
+description: Install dependencies and verify the pinned Hasher on the integration branch.
+
+runs:
+  using: composite
+  steps:
+    - name: Check out pinned Hasher
+      id: hasher
+      if: github.ref_name == 'refactor/unify-hash-streams' || github.head_ref == 'refactor/unify-hash-streams'
+      uses: actions/checkout@v7
+      with:
+        repository: componenta/hasher
+        ref: 7886d2c2c1f85c3c119e7a98f406b0203a06bc41
+        path: .ci/hasher
+        persist-credentials: false
+    - name: Configure pinned Hasher
+      if: steps.hasher.outcome == 'success'
+      shell: bash
+      run: |
+        composer config repositories.hasher-candidate --json '{"type":"path","url":".ci/hasher","options":{"symlink":false,"reference":"auto","versions":{"componenta/hasher":"1.0.2"}}}'
+    - name: Install dependencies
+      shell: bash
+      run: composer install --no-interaction --prefer-dist
+    - name: Verify installed Hasher
+      if: steps.hasher.outcome == 'success'
+      shell: bash
+      run: |
+        expected=$(git -C .ci/hasher rev-parse HEAD)
+        actual=$(php -r 'require "vendor/autoload.php"; echo \Composer\InstalledVersions::getReference("componenta/hasher");')
+        if [[ "$actual" != "$expected" ]]; then
+          printf 'Expected Hasher %s, installed %s\n' "$expected" "$actual" >&2
+          exit 1
+        fi
+        printf 'Installed Hasher %s\n' "$actual"

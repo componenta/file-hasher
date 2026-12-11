@@ -16,7 +16,7 @@ jobs:
       # Install the mutation generator only in this isolated job. Its development
       - run: composer config allow-plugins.infection/extension-installer true
       - run: composer require --dev 'infection/infection:^0.35.14' --no-update --no-interaction
-      - run: composer install --no-interaction --prefer-dist
+      - uses: ./.github/actions/install-dependencies
       - run: composer mutation
       - uses: actions/upload-artifact@v4
         if: always()
@@ -44,7 +44,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: mutation-dependencies
-      - run: composer install --no-interaction --prefer-dist
+      - uses: ./.github/actions/install-dependencies
       - uses: actions/download-artifact@v4
         with:
           name: physical-mutations
