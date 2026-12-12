@@ -19,13 +19,13 @@ namespace Componenta\Stdlib {
         $stat = \stat($filename);
         if ($stat !== false) {
             if (in_array($GLOBALS['scenario'], ['stat-zero', 'metadata-zero'], true)
-                || (in_array($GLOBALS['scenario'], ['stat-transient', 'stat-retry-false', 'stat-retry-directory'], true)
+                || (in_array($GLOBALS['scenario'], ['stat-transient', 'stat-transient-executable', 'stat-retry-false', 'stat-retry-directory'], true)
                     && $GLOBALS['namedStats'] === 1)) {
                 $stat['ino'] = 0;
             } elseif ($GLOBALS['scenario'] === 'stat-directory'
                 || ($GLOBALS['scenario'] === 'stat-retry-directory' && $GLOBALS['namedStats'] === 2)) {
                 $stat['mode'] = 0040700;
-            } elseif ($GLOBALS['scenario'] === 'regular-executable') {
+            } elseif (in_array($GLOBALS['scenario'], ['regular-executable', 'stat-transient-executable'], true)) {
                 $stat['mode'] = 0100601;
             }
         }
@@ -59,7 +59,7 @@ namespace Componenta\Stdlib {
         $stat = \fstat($handle);
         if ($stat !== false) {
             if (in_array($GLOBALS['scenario'], ['fstat-zero', 'metadata-zero'], true)
-                || (in_array($GLOBALS['scenario'], ['fstat-transient', 'fstat-retry-false', 'fstat-retry-directory'], true)
+                || (in_array($GLOBALS['scenario'], ['fstat-transient', 'fstat-transient-executable', 'fstat-retry-false', 'fstat-retry-directory'], true)
                     && $GLOBALS['openedStats'] === 1)) {
                 $stat['ino'] = 0;
             } elseif ($GLOBALS['scenario'] === 'fstat-retry-directory' && $GLOBALS['openedStats'] === 2) {
@@ -76,6 +76,7 @@ namespace Componenta\Stdlib {
                     $stat['ino'] ^= 1;
                     break;
                 case 'regular-executable':
+                case 'fstat-transient-executable':
                     $stat['mode'] = 0100601;
                     break;
             }
@@ -172,6 +173,7 @@ namespace {
         } elseif (in_array($scenario, [
             'ordinary', 'regular-executable', 'file-uri',
             'stat-transient', 'fstat-transient', 'stat-zero', 'fstat-zero', 'metadata-zero',
+            'stat-transient-executable', 'fstat-transient-executable',
         ], true)) {
             $filename = $scenario === 'file-uri' ? 'FILE://' . $path : $path;
             $expected = hash('sha256', 'original');
@@ -179,12 +181,12 @@ namespace {
             checkHashContract((new FileHasher())->hashFile($filename) === $expected, 'Wrong second digest.');
             $namedStats = match ($scenario) {
                 'stat-zero', 'metadata-zero' => 4,
-                'stat-transient' => 3,
+                'stat-transient', 'stat-transient-executable' => 3,
                 default => 2,
             };
             $openedStats = match ($scenario) {
                 'fstat-zero', 'metadata-zero' => 4,
-                'fstat-transient' => 3,
+                'fstat-transient', 'fstat-transient-executable' => 3,
                 default => 2,
             };
             checkHashContract($GLOBALS['namedStats'] === $namedStats
