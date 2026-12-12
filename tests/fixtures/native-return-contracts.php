@@ -18,7 +18,21 @@ namespace Componenta\Stdlib {
         }
         $stat = \stat($filename);
         if ($stat !== false) {
-            if (in_array($GLOBALS['scenario'], ['stat-zero', 'metadata-zero'], true)
+            if ($GLOBALS['scenario'] === 'stat-refresh' && $GLOBALS['namedStats'] === 1) {
+                // Model an unavailable initial inode while retaining PHP's real
+                // cached stat result. An ordinary publication by another process
+                // changes the named file without clearing this process's cache.
+                $stat['ino'] = 0;
+                $child = \proc_open(
+                    [PHP_BINARY, '-r', 'exit(rename($argv[1], $argv[2]) ? 0 : 1);',
+                        $filename . '.replacement', $filename],
+                    [],
+                    $pipes,
+                );
+                if (!is_resource($child) || \proc_close($child) !== 0) {
+                    throw new \LogicException('Cannot publish the replacement metadata fixture.');
+                }
+            } elseif (in_array($GLOBALS['scenario'], ['stat-zero', 'metadata-zero'], true)
                 || (in_array($GLOBALS['scenario'], ['stat-transient', 'stat-transient-executable', 'stat-retry-false', 'stat-retry-directory'], true)
                     && $GLOBALS['namedStats'] === 1)) {
                 $stat['ino'] = 0;
@@ -170,6 +184,13 @@ namespace {
             }
             checkHashContract($GLOBALS['namedStats'] === 0 && $GLOBALS['openedStats'] === 0, 'Nonlocal wrapper used native metadata.');
             checkHashContract($GLOBALS['modes'] === ['rb', 'rb'], 'Wrong wrapper open mode.');
+        } elseif ($scenario === 'stat-refresh') {
+            checkHashContract($hasher->hashFile($path) === hash('sha256', 'replacement'),
+                'Hash must use refreshed named-file identity.');
+            checkHashContract($GLOBALS['namedStats'] === 2, 'Expected one metadata retry.');
+            checkHashContract($GLOBALS['openedStats'] === 1 && $GLOBALS['opens'] === 1
+                && $GLOBALS['closes'] === 1, 'Expected a single owned file lifecycle.');
+            checkHashContract(file_get_contents($path) === 'replacement', 'Hashing changed the replacement bytes.');
         } elseif (in_array($scenario, [
             'ordinary', 'regular-executable', 'file-uri',
             'stat-transient', 'fstat-transient', 'stat-zero', 'fstat-zero', 'metadata-zero',

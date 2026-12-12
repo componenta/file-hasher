@@ -3,13 +3,16 @@
 declare(strict_types=1);
 
 it('checks native hash return values, diagnostics, mode selection and cached capabilities', function (string $scenario): void {
-    if (!function_exists('proc_open') || ($scenario === 'file-uri' && DIRECTORY_SEPARATOR !== '/')) {
+    if (!function_exists('proc_open') || (in_array($scenario, ['file-uri', 'stat-refresh'], true) && DIRECTORY_SEPARATOR !== '/')) {
         $this->markTestSkipped('Required subprocess or file URI semantics unavailable.');
     }
     $path = tempnam(sys_get_temp_dir(), 'componenta-hash-return-');
     expect($path)->toBeString();
     try {
         expect(file_put_contents($path, 'original'))->toBe(8);
+        if ($scenario === 'stat-refresh') {
+            expect(file_put_contents($path . '.replacement', 'replacement'))->toBe(11);
+        }
         $command = [PHP_BINARY];
         if (getenv('COMPONENTA_FILE_HASHER_COVERAGE_DIR') !== false) {
             $command = [...$command, '-d', 'auto_prepend_file=' . __DIR__ . '/Support/CollectCoverage.php'];
@@ -42,6 +45,9 @@ it('checks native hash return values, diagnostics, mode selection and cached cap
             proc_close($process);
         }
     } finally {
+        if (is_file($path . '.replacement')) {
+            unlink($path . '.replacement');
+        }
         unlink($path);
     }
 })->with([
@@ -50,5 +56,5 @@ it('checks native hash return values, diagnostics, mode selection and cached cap
     'close-false', 'ordinary', 'regular-executable', 'file-uri', 'wrapper',
     'stat-zero', 'stat-transient', 'stat-retry-false', 'stat-retry-directory',
     'fstat-zero', 'fstat-transient', 'fstat-retry-false', 'fstat-retry-directory', 'metadata-zero',
-    'stat-transient-executable', 'fstat-transient-executable',
+    'stat-transient-executable', 'fstat-transient-executable', 'stat-refresh',
 ]);
