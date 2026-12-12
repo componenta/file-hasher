@@ -95,14 +95,7 @@ final readonly class FileHasher implements FileHasherInterface
                 StreamHashOperations::update(
                     $context,
                     self::READ_BYTES,
-                    static function (int $length) use ($filename, $stream): string {
-                        $bytes = fread($stream, $length);
-                        if ($bytes === false) {
-                            throw FileHashFailedException::forFile($filename);
-                        }
-                        return $bytes;
-                    },
-                    static fn (): bool => feof($stream),
+                    $stream,
                     static fn (string $message): FileHashFailedException => FileHashFailedException::forFile($filename),
                 );
             });
