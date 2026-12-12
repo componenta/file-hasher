@@ -10,7 +10,7 @@ runs:
       uses: actions/checkout@v7
       with:
         repository: componenta/hasher
-        ref: 73f05e9a10cfb1fc0b5a2653437e10c04136f643
+        ref: ac651cb6e83514389d18d274a19843a4bc18e9b1
         path: .ci/hasher
         persist-credentials: false
     - name: Configure pinned Hasher
