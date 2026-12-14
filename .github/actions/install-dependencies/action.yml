@@ -6,7 +6,7 @@ runs:
   steps:
     - name: Check out pinned Hasher
       id: hasher
-      if: github.ref_name == 'refactor/shared-contracts-20261212' || github.head_ref == 'refactor/shared-contracts-20261212'
+      if: github.ref_name == 'dev' || github.head_ref == 'dev'
       uses: actions/checkout@v7
       with:
         repository: componenta/hasher
