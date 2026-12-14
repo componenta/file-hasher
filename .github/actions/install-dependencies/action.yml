@@ -6,7 +6,7 @@ runs:
   steps:
     - name: Check out pinned Hasher
       id: hasher
-      if: github.ref_name == 'refactor/unify-hash-streams' || github.head_ref == 'refactor/unify-hash-streams'
+      if: github.ref_name == 'refactor/shared-contracts-20261212' || github.head_ref == 'refactor/shared-contracts-20261212'
       uses: actions/checkout@v7
       with:
         repository: componenta/hasher
