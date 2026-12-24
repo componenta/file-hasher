@@ -8,6 +8,8 @@ use Componenta\Stdlib\FileHashFailedException;
 use Componenta\Stdlib\FileHasher;
 use Componenta\Stdlib\FileNotFoundException;
 use Componenta\Stdlib\FileNotReadableException;
+use Componenta\Stdlib\Hash;
+use Componenta\Stdlib\Hasher;
 use ValueError;
 
 final class FileHashFailureStream
@@ -52,14 +54,16 @@ final class FileHashFailureStream
     }
 }
 
-it('hashes files', function (): void {
+it('returns the same hash value as the content hasher', function (): void {
     $filename = tempnam(sys_get_temp_dir(), 'componenta-file-hasher-');
     file_put_contents($filename, 'content');
 
     try {
-        $hasher = new FileHasher();
-
-        expect($hasher->hashFile($filename))->toBe(hash_file('sha256', $filename));
+        $hash = (new FileHasher())->hashFile($filename);
+        expect($hash)->toBeInstanceOf(Hash::class)
+            ->and($hash->algorithm)->toBe('sha256')
+            ->and($hash->bytes)->toBe(hash_file('sha256', $filename, true))
+            ->and($hash->equals((new Hasher())->hash('content')))->toBeTrue();
     } finally {
         @unlink($filename);
     }
@@ -79,26 +83,31 @@ it('fails for missing files', function (): void {
 
     $filename = tempnam(sys_get_temp_dir(), 'componenta-file-hasher-');
     unlink($filename);
-    $hasher->hashFile($filename);
-})->throws(FileNotFoundException::class);
+    expect(fn () => $hasher->hashFile($filename))
+        ->toThrow(FileNotFoundException::class, 'File "' . $filename . '" was not found.');
+});
 
 it('fails for non-file paths', function (): void {
     $hasher = new FileHasher();
 
-    $hasher->hashFile(sys_get_temp_dir());
-})->throws(FileNotReadableException::class);
+    $directory = sys_get_temp_dir();
+    expect(fn () => $hasher->hashFile($directory))
+        ->toThrow(FileNotReadableException::class, 'File "' . $directory . '" is not readable.');
+});
 
 it('preserves lower-case hex digests for binary and empty content', function (): void {
     $filename = tempnam(sys_get_temp_dir(), 'componenta-file-hasher-');
     try {
         $hasher = new FileHasher();
-        expect($hasher->hashFile($filename))->toBe(hash('sha256', ''));
+        expect($hasher->hashFile($filename)->hex)->toBe(hash('sha256', ''));
 
         $content = str_repeat("binary\0\r\n", 2071);
         file_put_contents($filename, $content);
         $sha1 = $hasher->withAlgorithm('SHA1');
-        expect($sha1->hashFile($filename))->toBe(hash('sha1', $content))
-            ->and($hasher->hashFile($filename))->toBe(hash('sha256', $content))
+        $hash = $sha1->hashFile($filename);
+        expect($hash->algorithm)->toBe('sha1')
+            ->and((string) $hash)->toBe(hash('sha1', $content))
+            ->and($hasher->hashFile($filename)->hex)->toBe(hash('sha256', $content))
             ->and($sha1->algorithm)->toBe('SHA1');
     } finally {
         unlink($filename);
@@ -130,8 +139,9 @@ it('reports a file hash failure when a readable stream cannot be opened', functi
     }, E_WARNING);
 
     try {
-        expect(fn () => (new FileHasher())->hashFile($scheme . '://fixture'))
-            ->toThrow(FileHashFailedException::class);
+        $path = $scheme . '://fixture';
+        expect(fn () => (new FileHasher())->hashFile($path))
+            ->toThrow(FileHashFailedException::class, 'File "' . $path . '" could not be hashed.');
     } finally {
         restore_error_handler();
         stream_wrapper_unregister($scheme);
@@ -180,9 +190,11 @@ it('matches the native hash for local files and file URIs at block boundaries', 
         file_put_contents($filename, $bytes);
         foreach (['sha256', 'sha512', 'xxh3'] as $algorithm) {
             $hasher = new FileHasher($algorithm);
-            expect($hasher->hashFile($filename))->toBe(hash($algorithm, $bytes));
+            $hash = $hasher->hashFile($filename);
+            expect($hash->algorithm)->toBe($algorithm)
+                ->and($hash->bytes)->toBe(hash($algorithm, $bytes, true));
             if (DIRECTORY_SEPARATOR === '/') {
-                expect($hasher->hashFile('file://' . $filename))->toBe(hash($algorithm, $bytes));
+                expect($hasher->hashFile('file://' . $filename)->equals($hash))->toBeTrue();
             }
         }
     } finally {
@@ -232,7 +244,7 @@ it('revalidates cached wrapper metadata before each hash without opening missing
     $path = $scheme . '://object';
     try {
         $hasher = new FileHasher();
-        expect($hasher->hashFile($path))->toBe(hash('sha256', 'first'));
+        expect($hasher->hashFile($path)->hex)->toBe(hash('sha256', 'first'));
         expect(MutableHashMetadataStream::$opens)->toBe(1);
 
         // No external stat-cache invalidation between the operations.
@@ -245,7 +257,7 @@ it('revalidates cached wrapper metadata before each hash without opening missing
 
         MutableHashMetadataStream::$mode = 0100644;
         MutableHashMetadataStream::$bytes = 'second';
-        expect($hasher->hashFile($path))->toBe(hash('sha256', 'second'));
+        expect($hasher->hashFile($path)->hex)->toBe(hash('sha256', 'second'));
         expect(MutableHashMetadataStream::$opens)->toBe(2);
     } finally {
         clearstatcache();

@@ -10,6 +10,6 @@ final class FileNotFoundException extends RuntimeException implements FileHasher
 {
     public static function forFile(string $filename): self
     {
-        return new self(sprintf('File "%s" was not found.', $filename));
+        return new self('File "' . $filename . '" was not found.');
     }
 }

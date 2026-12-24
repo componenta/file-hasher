@@ -172,20 +172,31 @@ namespace {
         return true;
     };
     set_error_handler($handler);
-    $scheme = 'ahashcontract';
+    $scheme = $scenario === 'wrapper-low-pcre' ? 'h2' : 'ahashcontract';
     $registered = false;
     try {
+        $checkWarning = in_array($scenario, ['open-warning', 'read-warning'], true);
+        if ($checkWarning) {
+            // PHP versions differ in whether fopen() includes the path in its warning.
+            fopen($path . '.missing', 'rb');
+            checkHashContract(count($warnings) === 1 && $warnings[0][0] === E_WARNING, 'Expected a native warning.');
+            [, $expectedMessage] = array_pop($warnings);
+        }
         $hasher = new FileHasher();
-        if ($scenario === 'wrapper') {
+        if ($scenario === 'wrapper' || $scenario === 'wrapper-low-pcre') {
             $registered = stream_wrapper_register($scheme, HashModeFixture::class);
             checkHashContract($registered, 'Cannot register wrapper fixture.');
+            if ($scenario === 'wrapper-low-pcre') {
+                ini_set('pcre.jit', '0');
+                ini_set('pcre.backtrack_limit', '1');
+            }
             foreach ([$scheme, strtoupper($scheme)] as $spelling) {
-                checkHashContract($hasher->hashFile($spelling . '://object') === hash('sha256', 'original'), 'Wrapper digest differs.');
+                checkHashContract($hasher->hashFile($spelling . '://object')->hex === hash('sha256', 'original'), 'Wrapper digest differs.');
             }
             checkHashContract($GLOBALS['namedStats'] === 0 && $GLOBALS['openedStats'] === 0, 'Nonlocal wrapper used native metadata.');
             checkHashContract($GLOBALS['modes'] === ['rb', 'rb'], 'Wrong wrapper open mode.');
         } elseif ($scenario === 'stat-refresh') {
-            checkHashContract($hasher->hashFile($path) === hash('sha256', 'replacement'),
+            checkHashContract($hasher->hashFile($path)->hex === hash('sha256', 'replacement'),
                 'Hash must use refreshed named-file identity.');
             checkHashContract($GLOBALS['namedStats'] === 2, 'Expected one metadata retry.');
             checkHashContract($GLOBALS['openedStats'] === 1 && $GLOBALS['opens'] === 1
@@ -197,9 +208,13 @@ namespace {
             'stat-transient-executable', 'fstat-transient-executable',
         ], true)) {
             $filename = $scenario === 'file-uri' ? 'FILE://' . $path : $path;
+            if ($scenario === 'ordinary' && DIRECTORY_SEPARATOR === '\\' && $path[1] === ':') {
+                // A drive followed by two separators is still a native Windows path.
+                $filename = substr($path, 0, 2) . '//' . substr($path, 3);
+            }
             $expected = hash('sha256', 'original');
-            checkHashContract($hasher->hashFile($filename) === $expected, 'Wrong first digest.');
-            checkHashContract((new FileHasher())->hashFile($filename) === $expected, 'Wrong second digest.');
+            checkHashContract($hasher->hashFile($filename)->hex === $expected, 'Wrong first digest.');
+            checkHashContract((new FileHasher())->hashFile($filename)->hex === $expected, 'Wrong second digest.');
             $namedStats = match ($scenario) {
                 'stat-zero', 'metadata-zero' => 4,
                 'stat-transient', 'stat-transient-executable' => 3,
@@ -235,12 +250,12 @@ namespace {
             checkHashContract($GLOBALS['opens'] === ($beforeOpen ? 0 : 1), 'Wrong open count.');
             checkHashContract($GLOBALS['closes'] === ($beforeOpen || $openFailure ? 0 : 1), 'Wrong descriptor cleanup count.');
             checkHashContract(($GLOBALS['reads'] > 0) === in_array($scenario, ['close-false', 'read-warning'], true), 'Read occurred at wrong stage.');
-            if (in_array($scenario, ['open-warning', 'read-warning'], true)) {
+            if ($checkWarning) {
                 $cause = $failure->getPrevious();
                 checkHashContract($cause instanceof ErrorException && $cause->getCode() === 0
                     && $cause->getSeverity() === E_WARNING
                     && $cause->getFile() === __FILE__ && $cause->getLine() > 0
-                    && str_contains($cause->getMessage(), '.missing'), 'Native diagnostic was lost.');
+                    && $cause->getMessage() === $expectedMessage, 'Native diagnostic was lost.');
             } elseif ($scenario === 'open-value-error') {
                 checkHashContract($failure->getPrevious() === $GLOBALS['valueError'], 'ValueError cause was lost.');
             } else {

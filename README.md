@@ -18,25 +18,37 @@ use Componenta\Stdlib\FileHasher;
 $hasher = new FileHasher('sha256');
 
 $hash = $hasher->hashFile(__DIR__ . '/document.pdf');
+$hex = $hash->hex;
+$bytes = $hash->bytes;
 $sha1 = $hasher->withAlgorithm('sha1');
 ```
 
-`FileHasher` exposes the selected algorithm as read-only public state:
+`FileHasher` exposes the selected algorithm as a read-only property.
 
 ```php
 $hasher->algorithm; // sha256
 ```
 
-`withAlgorithm()` returns a new immutable instance.
+`withAlgorithm()` returns a new immutable instance. The default algorithm is SHA-256.
 
-`hashFile()` returns the lower-case hexadecimal digest of all bytes read through a single opened stream. Reading proceeds in bounded blocks; a failed read or empty read before EOF raises `FileHashFailedException` rather than returning a prefix digest. The owned stream is closed on success or failure. If both hashing and closing fail, the cause of the exception retains both failures. Required native functions are checked before opening a file or installing a temporary warning handler. Native diagnostics are translated to `FileHashFailedException`, with the cause preserved. Custom wrapper and filter callbacks must not suspend in a native call or leave changes to PHP's error-handler stack. For local paths, the named file and the opened stream must both report a regular file. The device and inode are compared when both identities are available. A zero inode is checked once again before reading. Custom wrappers remain governed by their own metadata contract. These checks are not an authorization boundary. Supported custom wrappers must implement honest read and EOF semantics. The caller coordinates writes when the digest must describe a stable file. Unsupported algorithms raise PHP's `ValueError` during hashing after the path check.
+`hashFile()` returns the same `Componenta\Stdlib\Hash` as `componenta/hasher`. Read `algorithm` for the lowercase algorithm name and `bytes` for the raw digest. For lowercase hexadecimal text, use `$hash->hex` or `(string) $hash`. Use `$hash->equals($other)` to compare the algorithm and bytes with a digest computed from a string or a PSR-7 stream.
+
+The file is opened once and read in bounded blocks. A failed read or empty read before EOF raises `FileHashFailedException`. The owned stream is closed on success or failure. If both hashing and closing fail, the cause of the exception retains both failures.
+
+Local paths include `file://` URIs and Windows drive paths such as `C://data/report.csv`. A custom stream wrapper needs a scheme of at least two characters and must report a readable regular file via `url_stat()`. Its stream is opened in binary mode (`rb`).
+
+Required native functions are checked before opening a file or installing a temporary warning handler. Native diagnostics are translated to `FileHashFailedException`, with the cause preserved. Custom wrapper and filter callbacks must not suspend in a native call or leave changes to PHP's error-handler stack.
+
+For local paths, the named file and the opened stream must both report a regular file. The device and inode are compared when both identities are available. A zero inode is checked once again before reading. These checks do not replace authorization. Custom wrappers supply their own metadata and must implement accurate read and EOF semantics. The caller coordinates writes when the digest must describe a stable file. Unsupported algorithms raise PHP's `ValueError` during hashing after the path check.
 
 ## Contract
 
 ```php
+use Componenta\Stdlib\Hash;
+
 interface FileHasherInterface
 {
-    public function hashFile(string $filename): string;
+    public function hashFile(string $filename): Hash;
 }
 ```
 

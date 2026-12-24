@@ -10,6 +10,6 @@ final class FileNotReadableException extends RuntimeException implements FileHas
 {
     public static function forFile(string $filename): self
     {
-        return new self(sprintf('File "%s" is not readable.', $filename));
+        return new self('File "' . $filename . '" is not readable.');
     }
 }

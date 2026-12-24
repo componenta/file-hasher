@@ -77,7 +77,7 @@ namespace {
             throw new LogicException('A replaced file was accepted.');
         } catch (FileHashFailedException) {
         }
-    } elseif ($hasher->hashFile($path) !== hash('sha256', 'original')) {
+    } elseif ($hasher->hashFile($path)->hex !== hash('sha256', 'original')) {
         throw new LogicException('The descriptor probe changed the digest.');
     }
     if ($GLOBALS['closed'] !== 1) {

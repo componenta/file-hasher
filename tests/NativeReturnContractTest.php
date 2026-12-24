@@ -36,7 +36,7 @@ it('checks native hash return values, diagnostics, mode selection and cached cap
             }
             $output = stream_get_contents($pipes[1]);
             $error = stream_get_contents($pipes[2]);
-            expect($status['exitcode'])->toBe(0, (string) $error);
+            expect($status['exitcode'])->toBe(0, $error . $output);
             expect($output)->toBe("Native hash return contracts verified.\n");
             expect($error)->toBe('');
         } finally {
@@ -53,7 +53,7 @@ it('checks native hash return values, diagnostics, mode selection and cached cap
 })->with([
     'stat-false', 'stat-directory', 'open-false', 'open-warning', 'open-value-error',
     'fstat-false', 'fstat-directory', 'fstat-device', 'fstat-inode', 'read-warning',
-    'close-false', 'ordinary', 'regular-executable', 'file-uri', 'wrapper',
+    'close-false', 'ordinary', 'regular-executable', 'file-uri', 'wrapper', 'wrapper-low-pcre',
     'stat-zero', 'stat-transient', 'stat-retry-false', 'stat-retry-directory',
     'fstat-zero', 'fstat-transient', 'fstat-retry-false', 'fstat-retry-directory', 'metadata-zero',
     'stat-transient-executable', 'fstat-transient-executable', 'stat-refresh',

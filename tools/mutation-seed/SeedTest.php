@@ -14,7 +14,7 @@ final class SeedTest extends TestCase
         self::assertIsString($path);
         try {
             file_put_contents($path, "a\0b");
-            self::assertSame(hash('sha256', "a\0b"), (new FileHasher())->hashFile($path));
+            self::assertSame(hash('sha256', "a\0b"), (new FileHasher())->hashFile($path)->hex);
         } finally {
             unlink($path);
         }

@@ -23,7 +23,7 @@ function runHashFaultFixture(string $name, string $scenario, ?string $disabled =
         $err = stream_get_contents($pipes[2]);
         fclose($pipes[1]);
         fclose($pipes[2]);
-        expect(proc_close($process))->toBe(0, (string) $err);
+        expect(proc_close($process))->toBe(0, $scenario . ': ' . $err . $out);
         expect($err)->toBe('');
         expect($out)->toBe($disabled === null
             ? "Hash cleanup contract verified.\n"
@@ -38,8 +38,10 @@ it('fails before opening a file or changing its error handler when a native func
         $this->markTestSkipped('Subprocess support is required.');
     }
     runHashFaultFixture('native-capabilities', $function, $function);
-})->with(['file_exists', 'fopen', 'fread', 'feof', 'fclose', 'fstat', 'stat', 'clearstatcache', 'hash_init',
-    'hash_update', 'hash_final', 'set_error_handler', 'restore_error_handler']);
+})->with(['strspn', 'substr', 'strncasecmp', 'file_exists', 'is_file', 'is_readable',
+    'fopen', 'fread', 'feof', 'fclose', 'fstat', 'stat', 'clearstatcache', 'hash_init',
+    'hash_update', 'hash_final', 'hash', 'hash_algos', 'strtolower', 'in_array', 'strlen',
+    'set_error_handler', 'restore_error_handler']);
 
 it('reports close failures and retains the original read error when cleanup fails as well', function (string $scenario): void {
     if (!function_exists('proc_open')) {

@@ -29,7 +29,7 @@ final class NestedHashStream
     {
         $handler = set_error_handler(static fn (): bool => true);
         restore_error_handler();
-        if ((new FileHasher())->hashFile(self::$file) !== hash('sha256', 'nested')) {
+        if ((new FileHasher())->hashFile(self::$file)->hex !== hash('sha256', 'nested')) {
             throw new LogicException('Nested hash changed the digest.');
         }
         $installed = set_error_handler(static fn (): bool => true);
@@ -63,7 +63,7 @@ it('restores nested and caller error handlers while hashing several blocks synch
     try {
         $hasher = new FileHasher();
         for ($i = 0; $i < 2; ++$i) {
-            expect($hasher->hashFile($scheme . '://data'))->toBe(hash('sha256', NestedHashStream::$content));
+            expect($hasher->hashFile($scheme . '://data')->hex)->toBe(hash('sha256', NestedHashStream::$content));
             $installed = set_error_handler(static fn (): bool => false);
             restore_error_handler();
             expect($installed)->toBe($caller);

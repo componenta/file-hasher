@@ -16,18 +16,20 @@ final readonly class FileHasher implements FileHasherInterface
     ) {}
 
     #[\Override]
-    public function hashFile(string $filename): string
+    public function hashFile(string $filename): Hash
     {
         // Native function availability cannot change during a PHP process.
         static $capabilitiesChecked = false;
         if (!$capabilitiesChecked) {
-            self::requireFunctions($filename, 'preg_match', 'strncasecmp', 'file_exists', 'is_file',
+            self::requireFunctions($filename, 'strspn', 'substr', 'strncasecmp', 'file_exists', 'is_file',
                 'is_readable', 'clearstatcache', 'fopen', 'fread', 'feof', 'fclose', 'set_error_handler', 'restore_error_handler',
-                'hash_init', 'hash_update', 'hash_final');
+                'hash_init', 'hash_update', 'hash_final', 'hash', 'hash_algos', 'strtolower', 'in_array', 'strlen');
             $capabilitiesChecked = true;
         }
 
-        $local = !preg_match('~\A[a-z0-9+.-]+://~i', $filename)
+        // PHP reserves single-letter prefixes for drive paths, including C://.
+        $schemeLength = strspn($filename, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-');
+        $local = $schemeLength < 2 || substr($filename, $schemeLength, 3) !== '://'
             || strncasecmp($filename, 'file://', 7) === 0;
         if ($local) {
             static $localCapabilitiesChecked = false;
@@ -99,7 +101,7 @@ final readonly class FileHasher implements FileHasherInterface
                     static fn (string $message): FileHashFailedException => FileHashFailedException::forFile($filename),
                 );
             });
-            return hash_final($context);
+            return new Hash($this->algorithm, hash_final($context, true));
         } catch (Throwable $error) {
             $failure = $error;
             throw $error;
@@ -112,7 +114,7 @@ final readonly class FileHasher implements FileHasherInterface
                 if ($failure === null) {
                     throw $cleanup;
                 }
-                throw self::failureWithCause($filename, new FileHashCleanupException($failure, $cleanup));
+                throw FileHashFailedException::forFile($filename, new FileHashCleanupException($failure, $cleanup));
             }
         }
     }
@@ -126,17 +128,12 @@ final readonly class FileHasher implements FileHasherInterface
     {
         foreach ($functions as $function) {
             if (!function_exists($function)) {
-                throw self::failureWithCause(
+                throw FileHashFailedException::forFile(
                     $filename,
                     new \RuntimeException('Required native hash function is unavailable: ' . $function),
                 );
             }
         }
-    }
-
-    private static function failureWithCause(string $filename, Throwable $cause): FileHashFailedException
-    {
-        return new FileHashFailedException(sprintf('File "%s" could not be hashed.', $filename), previous: $cause);
     }
 
     /**
@@ -152,7 +149,7 @@ final readonly class FileHasher implements FileHasherInterface
         try {
             return $operation();
         } catch (\ErrorException|\ValueError $error) {
-            throw self::failureWithCause($filename, $error);
+            throw FileHashFailedException::forFile($filename, $error);
         } finally {
             restore_error_handler();
         }

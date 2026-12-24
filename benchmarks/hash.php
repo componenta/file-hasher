@@ -32,7 +32,7 @@ try {
             $hasher = new FileHasher($algorithm);
             $expected = hash($algorithm, $bytes);
             $operations = [
-                'checked' => static fn () => $hasher->hashFile($path),
+                'checked' => static fn () => $hasher->hashFile($path)->hex,
                 'native' => static fn () => hash_file($algorithm, $path),
             ];
             $samples = ['checked' => [], 'native' => []];

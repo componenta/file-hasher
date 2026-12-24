@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// Explicitly loaded only in children that execute FileWriter's own source.
+// Explicitly loaded only in children that execute FileHasher's own source.
 // Do not depend on functions deliberately disabled by the fault fixtures.
 $directory = getenv('COMPONENTA_FILE_HASHER_COVERAGE_DIR');
 if ($directory === false || !function_exists('xdebug_start_code_coverage')) {
@@ -16,7 +16,8 @@ xdebug_start_code_coverage();
 register_shutdown_function(static function () use ($directory): void {
     $data = json_encode(xdebug_get_code_coverage(), JSON_THROW_ON_ERROR);
     $name = $directory . DIRECTORY_SEPARATOR . getmypid() . '.json';
-    if (file_put_contents($name, $data) !== strlen($data)) {
+    // The capability checks also run with strlen() disabled.
+    if (file_put_contents($name, $data) === false || file_get_contents($name) !== $data) {
         throw new RuntimeException('Cannot write child-process coverage.');
     }
 });

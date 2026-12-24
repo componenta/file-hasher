@@ -17,7 +17,7 @@ runs:
       if: steps.hasher.outcome == 'success'
       shell: bash
       run: |
-        composer config repositories.hasher-candidate --json '{"type":"path","url":".ci/hasher","options":{"symlink":false,"reference":"auto","versions":{"componenta/hasher":"1.0.2"}}}'
+        composer config repositories.hasher-candidate --json '{"type":"path","url":".ci/hasher","options":{"symlink":false,"reference":"auto","versions":{"componenta/hasher":"2.0.0"}}}'
     - name: Install dependencies
       shell: bash
       run: composer install --no-interaction --prefer-dist

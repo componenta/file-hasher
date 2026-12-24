@@ -6,5 +6,5 @@ namespace Componenta\Stdlib;
 
 interface FileHasherInterface
 {
-    public function hashFile(string $filename): string;
+    public function hashFile(string $filename): Hash;
 }
