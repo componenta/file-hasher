@@ -7,6 +7,10 @@ namespace Componenta\Stdlib;
 use Componenta\Stdlib\Internal\FileHashCleanupException;
 use Throwable;
 
+use function strncasecmp;
+use function strspn;
+use function substr;
+
 final readonly class FileHasher implements FileHasherInterface
 {
     private const int READ_BYTES = 65536;
@@ -27,10 +31,7 @@ final readonly class FileHasher implements FileHasherInterface
             $capabilitiesChecked = true;
         }
 
-        // PHP reserves single-letter prefixes for drive paths, including C://.
-        $schemeLength = strspn($filename, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-');
-        $local = $schemeLength < 2 || substr($filename, $schemeLength, 3) !== '://'
-            || strncasecmp($filename, 'file://', 7) === 0;
+        $local = self::isLocalPath($filename);
         if ($local) {
             static $localCapabilitiesChecked = false;
             if (!$localCapabilitiesChecked) {
@@ -122,6 +123,16 @@ final readonly class FileHasher implements FileHasherInterface
     public function withAlgorithm(string $algorithm): self
     {
         return new self($algorithm);
+    }
+
+    private static function isLocalPath(string $filename): bool
+    {
+        // PHP reserves single-letter prefixes for drive paths, including C://.
+        $schemeLength = strspn($filename, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-');
+
+        return $schemeLength < 2
+            || strncasecmp($filename, 'file://', 7) === 0
+            || substr($filename, $schemeLength, 3) !== '://';
     }
 
     private static function requireFunctions(string $filename, string ...$functions): void
